@@ -1,0 +1,238 @@
+.root {
+    -fx-font-family: 'Inter', 'Microsoft YaHei', 'Source Han Sans SC', sans-serif;
+    -fx-font-size: 14px;
+    -fx-background-color: #F8FAFC;
+    -fx-text-fill: #0F172A;
+}
+
+.button {
+    -fx-cursor: hand;
+}
+
+.code-area {
+    -fx-background-color: #FFFFFF;
+}
+
+.code-area .text {
+    -fx-fill: #0F172A;
+}
+
+.code-area .java-keyword {
+    -fx-fill: #1D4ED8;
+    -fx-font-weight: bold;
+}
+
+.code-area .java-string {
+    -fx-fill: #15803D;
+}
+
+.code-area .java-comment {
+    -fx-fill: #64748B;
+}
+
+.code-area .java-number {
+    -fx-fill: #B91C1C;
+}
+
+.code-area .caret {
+    -fx-stroke: #334155;
+}
+
+.code-area .lineno {
+    -fx-background-color: #F1F5F9;
+    -fx-text-fill: #64748B;
+    -fx-font-family: 'JetBrains Mono', 'Consolas', monospace;
+    -fx-font-size: 12px;
+}
+
+.table-view {
+    -fx-background-color: white;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+}
+
+.table-view .column-header {
+    -fx-background-color: #F8FAFC;
+    -fx-font-size: 12px;
+    -fx-text-fill: #475569;
+}
+
+.table-row-cell {
+    -fx-cell-size: 44px;
+}
+
+.table-row-cell:selected {
+    -fx-background-color: #EEF2FF;
+}
+
+.split-pane {
+    -fx-background-color: transparent;
+}
+
+.split-pane > .split-pane-divider {
+    -fx-background-color: #E2E8F0;
+    -fx-padding: 0 1 0 1;
+}
+
+/* ---------------------------------------------------------------- 深色主题 */
+
+.theme-dark {
+    -fx-background-color: #0B1220;
+    -fx-text-fill: #E2E8F0;
+}
+
+.theme-dark .code-area {
+    -fx-background-color: #0B1220;
+}
+
+.theme-dark .code-area .text {
+    -fx-fill: #E2E8F0;
+}
+
+.theme-dark .code-area .java-keyword {
+    -fx-fill: #93C5FD;
+}
+
+.theme-dark .code-area .java-string {
+    -fx-fill: #86EFAC;
+}
+
+.theme-dark .code-area .java-comment {
+    -fx-fill: #94A3B8;
+}
+
+.theme-dark .code-area .java-number {
+    -fx-fill: #FCA5A5;
+}
+
+.theme-dark .code-area .caret {
+    -fx-stroke: #E2E8F0;
+}
+
+.theme-dark .code-area .lineno {
+    -fx-background-color: #0B1220;
+    -fx-text-fill: #64748B;
+}
+
+.theme-dark .table-view {
+    -fx-background-color: #111827;
+    -fx-border-color: #334155;
+}
+
+.theme-dark .table-view .column-header {
+    -fx-background-color: #1E293B;
+    -fx-text-fill: #CBD5E1;
+}
+
+.theme-dark .table-view .column-header-background {
+    -fx-background-color: #1E293B;
+}
+
+.theme-dark .table-row-cell {
+    -fx-background-color: #111827;
+    -fx-text-fill: #E2E8F0;
+}
+
+.theme-dark .table-row-cell:selected {
+    -fx-background-color: #1E293B;
+}
+
+.theme-dark .split-pane > .split-pane-divider {
+    -fx-background-color: #334155;
+}
+
+/* ---------------------------------------------------------------- 弹窗 */
+
+.dialog-pane {
+    -fx-background-color: #F8FAFC;
+}
+
+.dialog-pane > .header-panel {
+    -fx-background-color: #F8FAFC;
+}
+
+.dialog-pane > .button-bar > .container {
+    -fx-background-color: #F8FAFC;
+}
+
+.theme-dark.dialog-pane {
+    -fx-background-color: #0B1220;
+}
+
+.theme-dark.dialog-pane > .header-panel {
+    -fx-background-color: #0B1220;
+}
+
+.theme-dark.dialog-pane > .button-bar > .container {
+    -fx-background-color: #0B1220;
+}
+
+.theme-dark.dialog-pane .label {
+    -fx-text-fill: #E2E8F0;
+}
+
+.theme-dark .scroll-pane,
+.theme-dark .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.selectable-text {
+    -fx-background-color: transparent;
+}
+
+.selectable-text .scroll-pane,
+.selectable-text .scroll-pane > .viewport,
+.selectable-text .content {
+    -fx-background-color: transparent;
+}
+
+.selectable-text .scroll-bar {
+    -fx-pref-width: 0;
+    -fx-pref-height: 0;
+    -fx-opacity: 0;
+}
+
+/* ---------------------------------------------------------------- 图表 */
+
+.chart {
+    -fx-padding: 8 4 0 4;
+    -fx-background-color: transparent;
+}
+
+.chart-plot-background {
+    -fx-background-color: #FFFFFF;
+}
+
+.chart-vertical-grid-lines,
+.chart-horizontal-grid-lines {
+    -fx-stroke: #E2E8F0;
+}
+
+.chart-vertical-zero-line,
+.chart-horizontal-zero-line {
+    -fx-stroke: #CBD5E1;
+}
+
+.axis {
+    -fx-tick-label-fill: #475569;
+    -fx-font-size: 11px;
+}
+
+.theme-dark .chart-plot-background {
+    -fx-background-color: #0B1220;
+}
+
+.theme-dark .chart-vertical-grid-lines,
+.theme-dark .chart-horizontal-grid-lines {
+    -fx-stroke: #334155;
+}
+
+.theme-dark .chart-vertical-zero-line,
+.theme-dark .chart-horizontal-zero-line {
+    -fx-stroke: #475569;
+}
+
+.theme-dark .axis {
+    -fx-tick-label-fill: #CBD5E1;
+}

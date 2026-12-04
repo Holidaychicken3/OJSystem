@@ -1,0 +1,11 @@
+target/
+dist/
+*.zip
+*.exe
+*.log
+.idea/
+.vscode/
+*.iml
+.env
+uploads/
+application-local.properties
