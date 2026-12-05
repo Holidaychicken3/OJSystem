@@ -8,6 +8,7 @@ import com.ojsystem.common.api.LoginRequest;
 import com.ojsystem.common.api.LoginResponse;
 import com.ojsystem.common.api.RegisterRequest;
 import com.ojsystem.common.api.SessionResponse;
+import com.ojsystem.common.config.AppConfig;
 import com.ojsystem.common.json.Json;
 import com.ojsystem.common.json.JsonException;
 import java.io.IOException;
@@ -41,14 +42,9 @@ public final class ServerClient {
                 .build();
     }
 
-    /** 地址优先级：系统属性 ojsystem.server.url > 环境变量 OJS_SERVER_URL > 本机 8080。 */
+    /** 地址优先级：系统属性 &gt; 环境变量 &gt; 配置文件 OJS_SERVER_URL &gt; 本机 8080。 */
     public static ServerClient fromEnvironment() {
-        String property = System.getProperty("ojsystem.server.url");
-        if (property != null && !property.isBlank()) {
-            return new ServerClient(property);
-        }
-        String env = System.getenv("OJS_SERVER_URL");
-        return new ServerClient(env == null || env.isBlank() ? "http://localhost:8080" : env);
+        return new ServerClient(AppConfig.get("OJS_SERVER_URL", "http://localhost:8080"));
     }
 
     public String baseUrl() {

@@ -7,5 +7,6 @@ dist/
 .vscode/
 *.iml
 .env
+config/ojsystem.properties
 uploads/
 application-local.properties

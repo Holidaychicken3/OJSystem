@@ -1,5 +1,6 @@
 package com.ojsystem.server;
 
+import com.ojsystem.common.config.AppConfig;
 import com.ojsystem.server.ai.AiConfig;
 import com.ojsystem.server.ai.AiModelClient;
 import com.ojsystem.server.ai.AnalysisService;
@@ -218,7 +219,7 @@ public final class ServerContext {
     }
 
     private static long longEnv(String name, long defaultValue) {
-        String value = System.getenv(name);
+        String value = AppConfig.get(name, null);
         if (value == null || value.isBlank()) {
             return defaultValue;
         }

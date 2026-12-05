@@ -39,7 +39,8 @@ import javafx.stage.Stage;
  * 客户端启动类：登录页、主界面占位与 SSE 连接状态。
  *
  * <p>服务地址优先级：系统属性 {@code ojsystem.server.url} > 环境变量
- * {@code OJS_SERVER_URL} > {@code http://localhost:8080}。</p>
+ * {@code OJS_SERVER_URL} > 配置文件 {@code config/ojsystem.properties} >
+ * {@code http://localhost:8080}。</p>
  */
 public final class ClientApp extends Application {
 

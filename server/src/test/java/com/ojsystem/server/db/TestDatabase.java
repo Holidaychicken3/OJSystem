@@ -90,8 +90,7 @@ public final class TestDatabase {
     }
 
     private static String testDatabaseName() {
-        String value = System.getenv("OJS_TEST_DB_NAME");
-        return value == null || value.isBlank() ? "ojsystem_test" : value;
+        return com.ojsystem.common.config.AppConfig.get("OJS_TEST_DB_NAME", "ojsystem_test");
     }
 
     private static void executeScript(String resource) {

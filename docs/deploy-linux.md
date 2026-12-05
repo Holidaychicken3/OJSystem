@@ -1,6 +1,6 @@
-# 阿里云 ECS 部署命令手册（演示版）
+# Linux 服务器部署手册（演示版）
 
-适用：Ubuntu 22.04 LTS，公网 IP `<SERVER_IP>`，服务端 + MySQL + Docker 判题部署在云端，JavaFX 客户端在本地运行。
+适用：Ubuntu 22.04 LTS。服务端 + MySQL + Docker 判题部署在云服务器，JavaFX 客户端在本地运行。下文的 `<SERVER_IP>` 请替换成你自己的服务器地址。
 
 约定：
 
@@ -13,12 +13,12 @@
 
 ---
 
-## 0. 安全组（阿里云控制台操作）
+## 0. 防火墙 / 安全组
 
 | 端口 | 来源 | 用途 |
 | --- | --- | --- |
 | 22 | 你的公网 IP | SSH 管理 |
-| 8080 | 0.0.0.0/0 或演示网络 | 客户端 API / SSE |
+| 8080 | 你的公网 IP（不要对所有人开放） | 客户端 API / SSE |
 
 不要放行 3306。出站流量保持默认全放行（拉镜像、调用 AI 需要）。
 
@@ -44,7 +44,7 @@ docker pull eclipse-temurin:17-jdk
 docker run --rm hello-world
 ```
 
-镜像拉取慢时，在 `/etc/docker/daemon.json` 配置阿里云镜像加速地址后执行 `systemctl restart docker`。
+镜像拉取慢时，在 `/etc/docker/daemon.json` 配置镜像加速地址后执行 `systemctl restart docker`。
 
 ---
 
@@ -84,6 +84,8 @@ scp -r "<本地项目路径>" root@<SERVER_IP>:/opt/ojsystem/
 mkdir -p /opt/ojsystem
 cd /opt/ojsystem/OJSystem
 mysql -u oj -p ojsystem < server/src/main/resources/db/01_schema.sql
+mysql -u oj -p ojsystem < server/src/main/resources/db/03_s5_teacher.sql
+mysql -u oj -p ojsystem < server/src/main/resources/db/04_s6_student.sql
 ```
 
 `02_init_data.sql` 中的账号是禁用占位，不要直接使用；演示账号按第 5 步创建。
@@ -140,34 +142,32 @@ mysql -u oj -p -e "SELECT account, role, class_name, enabled FROM ojsystem.app_u
 
 ---
 
-## 6. 配置环境变量
+## 6. 配置
+
+所有可变项集中在一个文件里，从模板复制后修改：
 
 ```bash
-cat > /etc/ojsystem.env <<'EOF'
+cd /opt/ojsystem/OJSystem
+cp config/ojsystem.properties.example config/ojsystem.properties
+nano config/ojsystem.properties
+chmod 600 config/ojsystem.properties
+```
+
+至少修改：
+
+```properties
+SERVER_PORT=8080
+OJS_SERVER_URL=http://<SERVER_IP>:8080
 MYSQL_HOST=127.0.0.1
 MYSQL_PORT=3306
 MYSQL_USER=oj
 MYSQL_PASSWORD=替换成数据库密码
 OJS_DB_NAME=ojsystem
-OJS_SESSION_TTL_MINUTES=480
-OJS_SSE_HEARTBEAT_SECONDS=10
-
-# 判题
-OJS_JUDGE_BACKEND=container
-OJS_JUDGE_CONTAINER_IMAGE=eclipse-temurin:17-jdk
-OJS_JUDGE_CONCURRENCY=2
-OJS_JUDGE_TIME_LIMIT_MS=1000
-OJS_JUDGE_MEMORY_LIMIT_MB=256
-
-# AI
-OJS_AI_ENABLED=true
-OJS_AI_BASE_URL=https://api.deepseek.com
-OJS_AI_API_KEY=替换成DeepSeekKey
-OJS_AI_MODEL=deepseek-chat
-OJS_AI_TIMEOUT_SECONDS=60
-EOF
-chmod 600 /etc/ojsystem.env
+OJS_AI_API_KEY=替换成你自己的Key
+OJS_AI_MODEL=deepseek-flash
 ```
+
+该文件包含密码，权限设为 600，且不要提交到 Git。
 
 ---
 
@@ -177,8 +177,7 @@ chmod 600 /etc/ojsystem.env
 
 ```bash
 cd /opt/ojsystem/OJSystem
-set -a; . /etc/ojsystem.env; set +a
-mvn -pl server exec:java "-Dserver.port=8080"
+mvn -pl server exec:java
 ```
 
 另开一个终端验证：
@@ -200,8 +199,7 @@ After=network.target mysql.service docker.service
 [Service]
 Type=simple
 WorkingDirectory=/opt/ojsystem/OJSystem
-EnvironmentFile=/etc/ojsystem.env
-ExecStart=/usr/bin/mvn -pl server exec:java -Dserver.port=8080
+ExecStart=/usr/bin/mvn -pl server exec:java
 Restart=on-failure
 RestartSec=5
 

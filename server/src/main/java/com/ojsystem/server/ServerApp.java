@@ -1,6 +1,7 @@
 package com.ojsystem.server;
 
 import com.ojsystem.common.AppInfo;
+import com.ojsystem.common.config.AppConfig;
 import com.ojsystem.server.judge.JudgeConfig;
 import com.ojsystem.server.judge.JudgeSupervisor;
 import java.io.IOException;
@@ -10,7 +11,7 @@ import org.slf4j.LoggerFactory;
 /**
  * 服务端启动类。
  *
- * <p>端口优先级：命令行参数 > 系统属性 server.port > 默认 8080。</p>
+ * <p>端口优先级：命令行参数 &gt; 系统属性 server.port &gt; 配置项 SERVER_PORT &gt; 默认 8080。</p>
  */
 public final class ServerApp {
 
@@ -28,6 +29,7 @@ public final class ServerApp {
             }
         }, "server-shutdown"));
 
+        log.info("Config file: {}", AppConfig.loadedFile() == null ? "<none>" : AppConfig.loadedFile());
         log.info("{} v{} ready | pid={}", AppInfo.ARTIFACT, AppInfo.VERSION, ProcessHandle.current().pid());
         awaitTermination();
     }
@@ -49,7 +51,7 @@ public final class ServerApp {
         if (fromProperty != null && !fromProperty.isBlank()) {
             return parsePort(fromProperty);
         }
-        return DEFAULT_PORT;
+        return parsePort(AppConfig.get("SERVER_PORT", String.valueOf(DEFAULT_PORT)));
     }
 
     private static int parsePort(String raw) {

@@ -1,5 +1,6 @@
 package com.ojsystem.server.judge;
 
+import com.ojsystem.common.config.AppConfig;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -90,12 +91,11 @@ public record JudgeConfig(
     }
 
     private static String env(String name, String defaultValue) {
-        String value = System.getenv(name);
-        return value == null || value.isBlank() ? defaultValue : value.trim();
+        return AppConfig.get(name, defaultValue);
     }
 
     private static int intEnv(String name, int defaultValue) {
-        String value = System.getenv(name);
+        String value = AppConfig.get(name, null);
         if (value == null || value.isBlank()) {
             return defaultValue;
         }
@@ -107,12 +107,12 @@ public record JudgeConfig(
     }
 
     private static boolean boolEnv(String name, boolean defaultValue) {
-        String value = System.getenv(name);
+        String value = AppConfig.get(name, null);
         return value == null || value.isBlank() ? defaultValue : Boolean.parseBoolean(value.trim());
     }
 
     private static Path pathEnv(String name, Path defaultValue) {
-        String value = System.getenv(name);
+        String value = AppConfig.get(name, null);
         return value == null || value.isBlank() ? defaultValue : Path.of(value.trim());
     }
 

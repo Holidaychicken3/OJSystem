@@ -1,9 +1,10 @@
 package com.ojsystem.server.ai;
 
+import com.ojsystem.common.config.AppConfig;
 import java.time.Duration;
 
 /**
- * AI 分析配置（S7 §11）。生产从环境变量读取，测试可直接构造。
+ * AI 分析配置（S7 §11）。生产从配置文件或环境变量读取，测试可直接构造。
  *
  * <p>API Key 读取顺序：{@code OJS_AI_API_KEY} → {@code DEEPSEEK_API_MYKEY}；
  * 二者均为空时不发送 {@code Authorization} 头。日志与响应不得包含 Key。</p>
@@ -27,7 +28,7 @@ public record AiConfig(
                 !"false".equalsIgnoreCase(env("OJS_AI_ENABLED", "true").trim()),
                 env("OJS_AI_BASE_URL", "https://api.deepseek.com").trim(),
                 apiKeyFromEnvironment(),
-                env("OJS_AI_MODEL", "deepseek-chat").trim(),
+                env("OJS_AI_MODEL", "deepseek-flash").trim(),
                 Duration.ofSeconds(longEnv("OJS_AI_TIMEOUT_SECONDS", 60)),
                 intEnv("OJS_AI_MAX_RETRIES", 1),
                 intEnv("OJS_AI_CONCURRENCY", 2),
@@ -56,21 +57,19 @@ public record AiConfig(
     }
 
     private static String apiKeyFromEnvironment() {
-        String value = System.getenv(ENV_API_KEY);
-        if (value != null && !value.isBlank()) {
-            return value.trim();
+        String value = AppConfig.get(ENV_API_KEY, "");
+        if (!value.isBlank()) {
+            return value;
         }
-        String fallback = System.getenv(ENV_DEEPSEEK_API_KEY);
-        return fallback == null ? "" : fallback.trim();
+        return AppConfig.get(ENV_DEEPSEEK_API_KEY, "");
     }
 
     private static String env(String name, String defaultValue) {
-        String value = System.getenv(name);
-        return value == null || value.isBlank() ? defaultValue : value;
+        return AppConfig.get(name, defaultValue);
     }
 
     private static int intEnv(String name, int defaultValue) {
-        String value = System.getenv(name);
+        String value = AppConfig.get(name, null);
         if (value == null || value.isBlank()) {
             return defaultValue;
         }
@@ -83,7 +82,7 @@ public record AiConfig(
     }
 
     private static long longEnv(String name, long defaultValue) {
-        String value = System.getenv(name);
+        String value = AppConfig.get(name, null);
         if (value == null || value.isBlank()) {
             return defaultValue;
         }

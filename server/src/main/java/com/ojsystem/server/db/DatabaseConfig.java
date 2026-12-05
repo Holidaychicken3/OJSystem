@@ -1,9 +1,11 @@
 package com.ojsystem.server.db;
 
+import com.ojsystem.common.config.AppConfig;
+
 /**
  * 数据库连接配置。
  *
- * <p>所有敏感信息只从环境变量读取，不写入仓库：</p>
+ * <p>敏感信息不写入仓库，统一从 {@code config/ojsystem.properties}、环境变量或 JVM 系统属性读取：</p>
  * <ul>
  *   <li>{@code MYSQL_HOST}（默认 localhost）</li>
  *   <li>{@code MYSQL_PORT}（默认 3306）</li>
@@ -61,16 +63,16 @@ public final class DatabaseConfig {
     }
 
     private static String requiredPassword() {
-        String value = System.getenv("MYSQL_PASSWORD");
+        String value = AppConfig.get("MYSQL_PASSWORD", null);
         if (value == null || value.isEmpty()) {
             throw new IllegalStateException(
-                    "环境变量 MYSQL_PASSWORD 未设置，无法连接 MySQL；请先设置后再运行测试或服务端");
+                    "MYSQL_PASSWORD 未配置，无法连接 MySQL；请在 config/ojsystem.properties 中填写，"
+                            + "或设置同名环境变量");
         }
         return value;
     }
 
     private static String env(String name, String defaultValue) {
-        String value = System.getenv(name);
-        return value == null || value.isBlank() ? defaultValue : value;
+        return AppConfig.get(name, defaultValue);
     }
 }

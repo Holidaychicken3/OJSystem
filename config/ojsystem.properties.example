@@ -1,0 +1,83 @@
+# ===========================================================================
+# OJSystem 配置文件模板
+#
+# 使用方法：
+#   1. 复制本文件为 config/ojsystem.properties
+#   2. 按需修改下面的值（尤其是 MYSQL_PASSWORD 与 OJS_AI_API_KEY）
+#   3. 启动服务端 / 客户端，程序会自动读取
+#
+# 优先级：JVM 系统属性 > 本文件 > 环境变量 > 程序默认值
+# 环境变量只在文件缺少对应项时兜底；同一项以本文件为准。
+#
+# 注意：ojsystem.properties 已加入 .gitignore，请勿把真实密码提交到仓库。
+# ===========================================================================
+
+# ---------------------------------------------------------------------------
+# 服务端
+# ---------------------------------------------------------------------------
+# 服务端监听端口
+SERVER_PORT=8080
+
+# ---------------------------------------------------------------------------
+# 客户端
+# ---------------------------------------------------------------------------
+# 客户端连接的服务端地址。本机开发保持 localhost；
+# 部署到服务器后改成 http://<服务器IP或域名>:8080
+OJS_SERVER_URL=http://localhost:8080
+
+# 会话有效期（分钟）
+OJS_SESSION_TTL_MINUTES=480
+# SSE 心跳间隔（秒），需 <= 15
+OJS_SSE_HEARTBEAT_SECONDS=10
+
+# ---------------------------------------------------------------------------
+# 数据库（MySQL 8.0）
+# ---------------------------------------------------------------------------
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=change-me
+OJS_DB_NAME=ojsystem
+
+# 也可以直接给出完整 JDBC URL，设置后覆盖上面的 host/port/库名拼接
+# OJS_DB_URL=jdbc:mysql://localhost:3306/ojsystem?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+
+# 测试库（mvn test 使用）
+# OJS_TEST_DB_NAME=ojsystem_test
+# OJS_TEST_DB_URL=jdbc:mysql://localhost:3306/ojsystem_test?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+
+# ---------------------------------------------------------------------------
+# AI 分析（OpenAI 兼容接口）
+# ---------------------------------------------------------------------------
+OJS_AI_ENABLED=true
+OJS_AI_BASE_URL=https://api.deepseek.com
+OJS_AI_MODEL=deepseek-flash
+# 在这里填写你自己的 API Key；留空则 AI 分析不可用，但判题不受影响
+OJS_AI_API_KEY=
+OJS_AI_TIMEOUT_SECONDS=60
+OJS_AI_MAX_RETRIES=1
+OJS_AI_CONCURRENCY=2
+OJS_AI_MAX_INPUT_CHARS=60000
+OJS_AI_TEACHING_MAX_ITEMS=50
+
+# ---------------------------------------------------------------------------
+# 判题
+# ---------------------------------------------------------------------------
+# container（Docker 沙箱，默认）或 process（进程沙箱，需额外准备 JRE 与防火墙规则）
+OJS_JUDGE_BACKEND=container
+OJS_JUDGE_CONTAINER_IMAGE=eclipse-temurin:17-jdk
+OJS_JUDGE_DOCKER_COMMAND=docker
+OJS_JUDGE_CONCURRENCY=2
+OJS_JUDGE_TIME_LIMIT_MS=1000
+OJS_JUDGE_MEMORY_LIMIT_MB=256
+OJS_JUDGE_OUTPUT_LIMIT_BYTES=1048576
+OJS_JUDGE_MAX_RETRIES=3
+OJS_JUDGE_WORKER_ENABLED=true
+OJS_JUDGE_CONTAINER_PIDS_LIMIT=64
+OJS_JUDGE_CONTAINER_OVERHEAD_MB=128
+OJS_JUDGE_CONTAINER_STARTUP_GRACE_MS=2000
+
+# 仅 process 后端使用
+# OJS_JUDGE_SANDBOX_JRE=C:/Users/<用户名>/.ojsystem/sandbox-jre
+# OJS_JUDGE_FIREWALL_RULE=OJS-SANDBOX-OUTBOUND
+# OJS_JUDGE_REQUIRE_NETWORK_BLOCK=true

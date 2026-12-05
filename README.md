@@ -1,238 +1,333 @@
-# OJSystem
+# OJSystem · 基于 Java 的 AI 增强编程练习系统
 
-基于 Java 的 AI 增强编程练习系统。当前完成 **S5 题目管理与出题向导（服务端）**：在 S4 判题引擎之上，新增教师端题目/版本管理、用例导入与生成、脚本上传与编译、一致性检查与资源体检、数据固化与发布、教师提交记录与讲题队列。判题仍为 S4 能力：提交队列、独立判题进程与沙箱（六类判题结果、禁网、超时、RSS 超限、输出与子进程限制）。教师端 JavaFX 界面已接入：五步出题向导、提交记录与讲题队列（仅 `TEACHER` 可见）。
+一个可本地部署的在线判题系统：学生在线写 Java、提交即判，教师用五步向导出题，判题在 Docker 沙箱中执行，AI 负责错误分析与教学辅助。
 
-## 环境要求
+- 客户端：JavaFX 21 桌面应用
+- 服务端：JDK 自带 `HttpServer` + 手写 JDBC DAO，无 Spring、无 ORM
+- 判题：独立判题进程 + Docker 容器隔离（禁网、限时、限内存、限输出）
+- 数据：MySQL 8.0（InnoDB / utf8mb4，SQL 脚本管理表结构）
+- AI：OpenAI 兼容接口（默认 DeepSeek），按需调用、结果缓存、失败降级
+- 协议：HTTP + SSE（判题状态实时推送，断线可补发）
 
-| 项目 | 要求 | 本机实测 |
-| --- | --- | --- |
-| JDK | 17 及以上 | 21.0.3（编译目标 17） |
-| Maven | 3.8 及以上 | 3.9.15 |
-| MySQL | 8.0 | 8.0.45 |
+## 功能概览
 
-> PowerShell 5 控制台若出现中文乱码，先执行 `chcp 65001` 切到 UTF-8。
+| 角色 | 能力 |
+| --- | --- |
+| 学生 | 注册登录、题目筛选、Markdown 题面、代码编辑与本地草稿、提交判题、实时状态、提交历史、AI 错误分析（默认收起） |
+| 教师 | 题目与版本管理、五步出题向导、用例导入 / 生成器生成、脚本上传、标准输出体检、发布、提交记录、讲题队列 |
+| 管理员 | 通过 SQL 脚本与服务端配置运维（不提供管理界面），关键操作留审计日志 |
+
+判题结果包含 `AC / WA / TLE / MLE / RE / CE / SE` 七类，逐用例记录耗时、内存与失败原因。
+
+## 技术栈
+
+| 层次 | 选型 |
+| --- | --- |
+| 语言与构建 | Java 17（编译目标）、Maven 3.8+ 多模块 |
+| 客户端 | JavaFX 21、RichTextFX、AtlantaFX、Jackson |
+| 服务端 | JDK `com.sun.net.httpserver.HttpServer`、Jackson、SLF4J + Logback |
+| 数据库 | MySQL 8.0、InnoDB、`utf8mb4_0900_ai_ci`、纯 JDBC + `PreparedStatement` |
+| 判题沙箱 | Docker、`eclipse-temurin:17-jdk`、进程守护与任务重放 |
+| 测试 | JUnit 5（单元测试 + 集成测试 + 对抗测试） |
+
+## 架构
+
+```text
+┌──────────────────┐        HTTP / SSE        ┌─────────────────────────────┐
+│  JavaFX 客户端    │ ◀──────────────────────▶ │  服务端（JDK HttpServer）    │
+│  学生端 / 教师端  │                          │  会话 · 题目 · 判题 · 分析   │
+└──────────────────┘                          └───────┬─────────────┬───────┘
+                                                      │ JDBC        │ 轮询任务表
+                                              ┌───────▼──────┐  ┌───▼─────────────────┐
+                                              │  MySQL 8.0   │  │ JudgeSupervisor      │
+                                              │  11 张表      │  │ 守护 / 限并发 / 重放  │
+                                              └──────────────┘  └───┬─────────────────┘
+                                                                    │ docker run
+                                                            ┌───────▼──────────────┐
+                                                            │ 判题容器 JDK 17       │
+                                                            │ 禁网 · 只读 · 资源限额 │
+                                                            └──────────────────────┘
+
+服务端 ──(旁路，按需)──▶ DeepSeek / 任意 OpenAI 兼容接口
+```
+
+判题主链路不依赖 AI：AI 超时或不可用时，判题结果照常返回。
 
 ## 目录结构
 
-```
+```text
 OJSystem
-├── pom.xml                 父工程，统一版本与插件
-├── common                  公共模块：跨端共用的常量、实体与枚举
-├── server                  服务端：HTTP 路由、登录/会话、SSE、判题沙箱、教师端接口、DAO 与 db 建表脚本
-├── client                  客户端：JavaFX 登录页、主界面、SSE 连接管理、教师端五步向导与查询界面
-├── specs                   M 级需求的判定条件、验证方式与非目标清单（S1）
-├── skills                  判题沙箱等五个技能文件（S1）
-└── docs                    决策记录与通信协议（protocol.md）
+├── common/     跨端共用：实体、枚举、协议 DTO、JSON 工具
+├── server/     HTTP 路由、认证会话、SSE、判题沙箱、DAO、SQL 脚本
+├── client/     JavaFX 登录页、学生端、教师端、SSE 连接管理
+├── docs/       协议文档、决策记录、沙箱对抗报告
+├── specs/      需求判定条件、验证方式、非目标清单
+├── skills/     判题沙箱、题目包、AI 分析等技能文件
+├── samples/    A+B 的生成器模式与导入模式示例
+└── scripts/    沙箱初始化脚本
 ```
 
-groupId 为 `com.ojsystem`，Java 包名前缀统一为 `com.ojsystem`，顶层 artifactId 为 `OJSystem`。
+## 快速开始
 
-## 常用命令
+### 1. 环境要求
 
-在项目根目录 `OJSystem` 下执行。
+| 依赖 | 版本 | 说明 |
+| --- | --- | --- |
+| JDK | 17 及以上 | 本机用 21 构建，产物目标 17 |
+| Maven | 3.8+ | 多模块构建 |
+| MySQL | 8.0 | 建议本机 3306 |
+| Docker Desktop | 任意近期版本 | 判题需要；未启动时判题返回 `SANDBOX_NOT_READY` |
 
-| 目的 | 命令 |
-| --- | --- |
-| 构建并跑全部测试 | `mvn clean install` |
-| 只跑测试 | `mvn test` |
-| 启动服务端（默认 8080，需先 `mvn install`） | `mvn -pl server exec:java` |
-| 指定端口启动服务端 | `mvn -pl server exec:java "-Dserver.port=9090"` |
-| 验证健康检查 | `curl http://localhost:8080/api/health` |
-| 启动客户端（需先 `mvn install`） | `mvn -pl client javafx:run` |
-| 指定服务地址启动客户端 | `mvn -pl client javafx:run "-Dojsystem.server.url=http://localhost:9090"` |
-| 停止服务端 | 在该终端按 `Ctrl+C` |
+> Windows PowerShell 若出现中文乱码，先执行 `chcp 65001`。下文命令默认在仓库根目录 `OJSystem` 下执行。
 
-健康检查期望输出：
+### 2. 获取源码
 
+```bash
+git clone https://github.com/Holidaychicken3/OJSystem.git
+cd OJSystem
 ```
-HTTP/1.1 200 OK
-Content-Type: application/json; charset=utf-8
 
+### 3. 初始化数据库
+
+**本机开发最简方式**（直接用 root，跳过双账号）：
+
+```bash
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS ojsystem CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;"
+mysql -u root -p ojsystem < server/src/main/resources/db/01_schema.sql
+mysql -u root -p ojsystem < server/src/main/resources/db/03_s5_teacher.sql
+mysql -u root -p ojsystem < server/src/main/resources/db/04_s6_student.sql
+```
+
+PowerShell 不支持 `<` 重定向，改用：
+
+```powershell
+cmd /c "mysql -u root -p ojsystem < server\src\main\resources\db\01_schema.sql"
+cmd /c "mysql -u root -p ojsystem < server\src\main\resources\db\03_s5_teacher.sql"
+cmd /c "mysql -u root -p ojsystem < server\src\main\resources\db\04_s6_student.sql"
+```
+
+三个脚本均可重复执行。**生产部署建议**先改好 [00_create_database.sql](server/src/main/resources/db/00_create_database.sql) 里的 `CHANGE_ME_*` 密码，用它创建 `ojsystem_app`（仅 DML）与 `ojsystem_ddl`（DDL）双账号，再用 DDL 账号执行上面的建表脚本。
+
+### 4. 配置
+
+所有可变项集中在一个文件里，复制模板后直接修改：
+
+```bash
+cp config/ojsystem.properties.example config/ojsystem.properties
+```
+
+用编辑器打开 `config/ojsystem.properties`，至少填写：
+
+```properties
+SERVER_PORT=8080
+OJS_SERVER_URL=http://localhost:8080
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=你的数据库密码
+OJS_DB_NAME=ojsystem
+OJS_AI_API_KEY=你的AI密钥
+```
+
+`config/ojsystem.properties` 已被 `.gitignore` 忽略，不会提交到仓库。程序按「JVM 系统属性 > 配置文件 > 环境变量 > 默认值」读取：日常只改配置文件即可；环境变量只在对应配置项缺失时兜底。
+
+也可以用 `-Dojsystem.config=/path/to/ojsystem.properties` 指定其他配置文件，或用 `OJS_CONFIG_FILE` 环境变量指定。
+
+### 5. 构建
+
+```bash
+mvn clean install -DskipTests
+```
+
+首次部署建议先跳过测试，把服务跑起来。测试用法见下文「测试」。
+
+### 6. 启动服务端
+
+```bash
+mvn -pl server exec:java
+```
+
+默认监听 `8080`，验证：
+
+```bash
+curl http://localhost:8080/api/health
+```
+
+期望：
+
+```json
 {"status":"UP","app":"OJSystem","version":"0.1.0"}
 ```
 
-客户端启动后显示「OJSystem」登录页；服务端不可用时提示“无法连接服务端”并提供重新连接按钮。登录、注销与 SSE 协议见 [protocol.md](docs/protocol.md)。
+换端口：
 
-## 依赖清单
-
-| 依赖 | 版本 | 用途 | 许可证 |
-| --- | --- | --- | --- |
-| JUnit Jupiter | 5.10.2 | 单元测试 | EPL 2.0 |
-| SLF4J API | 2.0.13 | 日志门面 | MIT |
-| Logback Classic | 1.4.14 | 日志实现 | EPL 1.0 / LGPL 2.1 |
-| OpenJFX（controls / graphics / base） | 21 | 客户端桌面界面 | GPL v2 + Classpath Exception |
-| MySQL Connector/J | 8.4.0 | 服务端 JDBC 驱动（S2 引入，经负责人批准） | GPL v2 + FOSS 例外 |
-| Jackson Databind | 2.17.2 | 客户端与服务端 JSON 协议（S3 引入，经负责人批准） | Apache-2.0 |
-
-服务端 HTTP 容器使用 JDK 自带 `com.sun.net.httpserver.HttpServer`，暂不引入 Web 框架；SSE 使用分块响应。数据库选型为 MySQL 8.0（InnoDB、utf8mb4），表结构由 SQL 脚本管理，不使用 ORM 自动建表，详见 [decisions.md](docs/decisions.md)。
-
-## 数据库初始化（S2）
-
-凭据只通过环境变量读取，不写入仓库：`MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_USER`、`MYSQL_PASSWORD`。
-
-```powershell
-# 1) 设置密码（写入用户级环境变量，新开终端生效）
-setx MYSQL_PASSWORD "你的密码"
-
-# 2) 生产库：管理员执行建库与双账号脚本（先替换 CHANGE_ME_*）
-mysql -u root -p < server/src/main/resources/db/00_create_database.sql
-mysql -u ojsystem_ddl -p ojsystem < server/src/main/resources/db/01_schema.sql
-
-# 3) 可选演示数据（账号默认 disabled，密码策略见 R-05）
-mysql -u ojsystem_ddl -p ojsystem < server/src/main/resources/db/02_init_data.sql
-
-# 4) 回滚（仅删表，不删库）
-mysql -u ojsystem_ddl -p ojsystem < server/src/main/resources/db/99_rollback.sql
+```bash
+mvn -pl server exec:java "-Dserver.port=9090"
 ```
 
-`mvn test` 会自动创建 `ojsystem_test` 库并执行建表脚本，不需要手工准备测试库；测试结束保留该库，重复运行会清空业务表。MySQL 客户端不在 PATH 时，使用完整路径，例如 `C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe`。
+### 7. 准备判题镜像
 
-## 服务端配置（S3）
-
-| 环境变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` / `MYSQL_PASSWORD` | localhost / 3306 / root / 必填 | 数据库连接 |
-| `OJS_DB_NAME` | `ojsystem` | 业务库名 |
-| `OJS_SESSION_TTL_MINUTES` | `480` | 内存会话有效期 |
-| `OJS_SSE_HEARTBEAT_SECONDS` | `10` | SSE 心跳间隔，需 ≤ 15 |
-| `OJS_SERVER_URL` | `http://localhost:8080` | 客户端服务地址（也可用 `-Dojsystem.server.url`） |
-
-> 演示账号在 `02_init_data.sql` 中仍为 disabled，R-05（初始密码策略）未定；手工走查登录前需先确定建号方式。自动化测试使用测试库自建账号。
-
-## 判题沙箱（S4）
-
-判题默认并发 2、单用例 1000 ms、内存 256 MB、输出 1 MB，使用 Docker 容器隔离（D-007）：
-编译与运行都在 `eclipse-temurin:17-jdk` 容器内完成，`--network none` 禁网、只读根文件系统、
-`--memory` / `--pids-limit` / `--cpus` 限额。前置是 Docker Desktop（WSL2 后端）已启动且镜像存在：
-
-```powershell
+```bash
 docker pull eclipse-temurin:17-jdk
 docker run --rm hello-world
 ```
 
-未就绪时判题返回 `SANDBOX_NOT_READY`，不运行学生代码。容器参数、判定口径与回退方式见
-[docs/decisions.md](docs/decisions.md) D-007。
+Docker 未启动或镜像缺失时，服务端仍可登录、出题、浏览题目，但提交会停在 `SYSTEM_ERROR` / `SANDBOX_NOT_READY`。判题默认并发 2、单用例 1000 ms、内存 256 MB、输出 1 MB。
 
-| 环境变量 | 默认值 | 说明 |
+### 8. 启动客户端
+
+源码方式：
+
+```bash
+mvn -pl client javafx:run
+```
+
+服务端不在默认地址时，改 `config/ojsystem.properties` 里的 `OJS_SERVER_URL`，或临时覆盖：
+
+```bash
+mvn -pl client javafx:run "-Dojsystem.server.url=http://192.168.1.10:8080"
+```
+
+Windows 也可直接运行已构建的安装包或免安装版（见 `dist/`，该目录不随仓库提交）。
+
+### 9. 注册与登录
+
+客户端登录页点击「没有账号？注册」：
+
+- 学生：选择学生、填学号、班级、密码（6~64 位）
+- 教师：选择教师、填工号、密码
+
+注册成功后自动登录。`02_init_data.sql` 里的演示账号默认是 disabled，不能直接登录，属于占位数据。
+
+> 当前注册是开放的，适合课程与内网演示。公网部署前应限制注册入口或增加教师审批。
+
+### 10. 部署到服务器
+
+Ubuntu + MySQL + Docker 的完整步骤（防火墙、systemd、客户端连接）见 [docs/deploy-linux.md](docs/deploy-linux.md)。核心只有三步：按第 3 步建库、按第 4 步改 `OJS_SERVER_URL` 与数据库地址、把服务端注册为 systemd 服务。
+
+不要把 8080 端口对所有公网 IP 开放，建议只放行自己的访问地址。
+
+## 使用教程
+
+### 学生：从选题到看结果
+
+1. 登录后进入题目列表，按知识点、难度、完成状态筛选。
+2. 打开题目，左侧阅读 Markdown 题面，右侧编写 Java 代码；草稿每 30 秒自动保存。
+3. 点击提交，结果面板实时显示排队、判题中、完成状态；断网重连后会补拉状态。
+4. 判题结束后查看每个用例的耗时、内存与失败类型。
+5. 失败时可点击「查看 AI 分析」（默认收起，不点击不调用模型），获得错误定位与修改方向。
+6. 在提交历史中对比多次提交。
+
+### 教师：五步出题
+
+进入「题目管理」→ 新建题目，按向导完成：
+
+| 步骤 | 内容 |
+| --- | --- |
+| 1 基本信息 | 标题、题面 Markdown、难度、知识点 |
+| 2 版本管理 | 选择「导入用例」或「生成器生成」，创建版本 |
+| 3 限制 | 时间、内存、输出上限 |
+| 4 脚本与数据 | 上传用例或生成器；生成标准输出并体检，失败会定位到具体用例 |
+| 5 确认与发布 | 核对信息并发布，发布后版本只读 |
+
+要点：
+
+- 导入用例文件名必须是 `case1.in` / `case1.out`、`case2.in` / `case2.out`……从 1 开始、不补零，必须成对。
+- 生成器只接受单个 `.java` 文件，不能带 `package`，必须能编译并包含 `main`。
+- 体检会把参考解跑一遍，产出标准输出；不通过则不能发布。
+- 已发布版本不能修改，需要新建版本。
+- 发布后可在「提交记录」按题目查看学生提交，在「讲题队列」查看失败率 ≥ 30% 的题目。
+
+示例题目在 [samples/a-plus-b](samples/a-plus-b)（生成器模式）与 [samples/a-plus-b-import](samples/a-plus-b-import)（导入模式）。
+
+## 配置参考
+
+以下配置项都可以写进 `config/ojsystem.properties`，也支持同名环境变量或 JVM 系统属性覆盖。
+
+### 核心
+
+| 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `OJS_JUDGE_BACKEND` | `container` | `container`（默认）或 `process`（回退到 D-006 进程沙箱） |
+| `MYSQL_HOST` / `MYSQL_PORT` | `localhost` / `3306` | 数据库地址 |
+| `MYSQL_USER` / `MYSQL_PASSWORD` | `root` / 必填 | 数据库账号 |
+| `OJS_DB_NAME` | `ojsystem` | 业务库名 |
+| `OJS_SESSION_TTL_MINUTES` | `480` | 会话有效期（内存会话，重启后需重新登录） |
+| `OJS_SSE_HEARTBEAT_SECONDS` | `10` | SSE 心跳间隔，需 ≤ 15 |
+| `OJS_SERVER_URL` | `http://localhost:8080` | 客户端默认服务地址 |
+
+### 判题
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `OJS_JUDGE_BACKEND` | `container` | `container`；`process` 需先准备独立 JRE 与防火墙规则 |
 | `OJS_JUDGE_CONTAINER_IMAGE` | `eclipse-temurin:17-jdk` | 判题镜像 |
-| `OJS_JUDGE_DOCKER_COMMAND` | `docker` | Docker CLI 命令 |
-| `OJS_JUDGE_CONTAINER_PIDS_LIMIT` | `64` | 容器 pids 上限（线程与进程共同计数） |
-| `OJS_JUDGE_CONTAINER_OVERHEAD_MB` | `128` | 容器内存 = 题目内存上限 + 该开销 |
-| `OJS_JUDGE_CONTAINER_STARTUP_GRACE_MS` | `2000` | 宿主计时对容器启动的额外容忍 |
 | `OJS_JUDGE_CONCURRENCY` | `2` | 同时判题数 |
-| `OJS_JUDGE_TIME_LIMIT_MS` | `1000` | 版本未给限制时的兜底超时 |
-| `OJS_JUDGE_MEMORY_LIMIT_MB` | `256` | 版本未给限制时的兜底内存上限 |
+| `OJS_JUDGE_TIME_LIMIT_MS` | `1000` | 兜底超时 |
+| `OJS_JUDGE_MEMORY_LIMIT_MB` | `256` | 兜底内存上限 |
 | `OJS_JUDGE_OUTPUT_LIMIT_BYTES` | `1048576` | stdout 上限 |
-| `OJS_JUDGE_WORKER_ENABLED` | `true` | `ServerApp` 是否拉起判题进程 |
+| `OJS_JUDGE_WORKER_ENABLED` | `true` | 是否随服务端拉起判题进程 |
 | `OJS_JUDGE_MAX_RETRIES` | `3` | 单提交最大判题记录数 |
-| `OJS_JUDGE_SANDBOX_JRE` | `%USERPROFILE%\.ojsystem\sandbox-jre` | 仅进程后端：独立 JRE |
-| `OJS_JUDGE_FIREWALL_RULE` | `OJS-SANDBOX-OUTBOUND` | 仅进程后端：防火墙规则名 |
-| `OJS_JUDGE_REQUIRE_NETWORK_BLOCK` | `true` | 仅进程后端：缺失规则时拒绝执行 |
 
-提交与查询接口、校验器约定、整体状态优先级见 [docs/protocol.md](docs/protocol.md) §7。
+### AI 分析
 
-## 教师端（S5）
-
-教师接口前缀为 `/api/teacher/**`，仅 `TEACHER` 角色可访问，且只能操作本人创建的题目；学生访问返回 403 `AUTH_FORBIDDEN`，跨教师访问同样 403，未知题目/版本 404。
-
-版本状态机为 `DRAFT → CHECKED → PUBLISHED`，并提供 `CHECKED → DRAFT`（重新编辑）：
-
-- `DRAFT`：可改限制、上传脚本、导入/生成数据、执行一致性检查与资源体检、固化；
-- `CHECKED`：可幂等固化复核、重新编辑或发布；
-- `PUBLISHED`：只读，任何修改需新建版本。
-
-出题规则（详见 [docs/protocol.md](docs/protocol.md) §8 与 [docs/decisions.md](docs/decisions.md) D-008/D-009）：
-
-- R-01 导入：JSON + Base64，文件名严格 `case<n>.in` / `case<n>.out`（`n` 从 1 开始、不补零），单文件 ≤ 10 MB、用例数 1..50、严格 UTF-8，失败整批不落库；请求体上限 64 MB。
-- R-02 脚本：仅 `.java`、≤ 256 KB、UTF-8、禁止 `package`；可编译且含 `main`，不强制 `public class Main`；三角色分目录独立编译，失败不保存；请求体上限 1 MB。
-- R-03 生成：`java <mainClass> <seed> <caseNo>`，同种子可复现；单用例 10 s / 256 MB / 输出 10 MB + 1；失败批次不写用例。
-
-Phase B 的 JavaFX 教师界面（五步向导、提交记录、讲题队列）已实现并通过编译验证；人工界面走查（MN）待实机执行。
-
-## 学生端（S6）
-
-学生接口前缀为 `/api/student/**`，仅 `STUDENT` 角色可访问；提交历史复用 `GET /api/submissions?problemId=&page=`（每页 20）。
-
-- 题目列表：按知识点、难度、本人状态筛选；通过率 = 通过学生数 / 提交学生数，分母为 0 时返回 `null`（界面显示 `—`）。
-- 题目详情：题面 Markdown、输入/输出说明、样例、限制与数据来源；用例只返回 `{caseNo, visible}`，不泄露隐藏输入与期望输出。
-- 判题状态：出站事件表 `submission_status_event` + API 进程 300 ms 轮询，推送 SSE `SUBMISSION_STATUS`；客户端在重连或 `RESYNC_REQUIRED` 后重新查询状态。
-- 客户端：RichTextFX 编辑器、Markdown/WebView 题面、30 秒草稿自动保存、结果面板与提交历史；AI 分析入口默认收起，S6 点击只提示“S7 提供”，不发请求。
-
-详见 [docs/protocol.md](docs/protocol.md) §9 与 [docs/decisions.md](docs/decisions.md) D-010/D-011。
-
-## AI 分析（S7）
-
-学生可在失败提交的结果面板点击“查看 AI 分析”，教师可在讲题队列选中题目后生成“讲题分析”。分析在独立线程池异步执行，不阻塞判题与普通接口。
-
-### 配置项
-
-| 变量 | 默认值 | 说明 |
+| 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `OJS_AI_ENABLED` | `true` | `false` 时任务直接 `FAILED`（`AI_DISABLED`） |
+| `OJS_AI_ENABLED` | `true` | `false` 时任务直接失败（`AI_DISABLED`） |
 | `OJS_AI_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容端点 |
-| `OJS_AI_API_KEY` | 空 | 为空时回退 `DEEPSEEK_API_MYKEY`；均为空则不发送鉴权头 |
+| `OJS_AI_API_KEY` | 空 | 为空时回退 `DEEPSEEK_API_MYKEY` |
 | `OJS_AI_MODEL` | `deepseek-flash` | 模型名 |
 | `OJS_AI_TIMEOUT_SECONDS` | `60` | 单次调用超时 |
-| `OJS_AI_MAX_RETRIES` | `1` | 5xx/连接拒绝自动重试次数 |
+| `OJS_AI_MAX_RETRIES` | `1` | 5xx / 连接失败重试次数 |
 | `OJS_AI_CONCURRENCY` | `2` | 分析并发数 |
-| `OJS_AI_MAX_INPUT_CHARS` | `60000` | 提示词中代码字符上限（超出首尾保留） |
-| `OJS_AI_TEACHING_MAX_ITEMS` | `50` | 教师单次批量上限 |
-
-PowerShell 示例：
 
 ```powershell
-$env:OJS_AI_BASE_URL="https://api.deepseek.com"
-$env:OJS_AI_MODEL="deepseek-flash"
-$env:OJS_AI_API_KEY=$env:DEEPSEEK_API_MYKEY
+$env:OJS_AI_API_KEY="sk-..."
 ```
 
-未配置时任务仍会创建，worker 将状态置为 `FAILED`，客户端提示“AI 分析暂不可用，可稍后重试”。
+没有配置 Key 时，判题不受影响，AI 面板提示「暂不可用」。
 
-### 验证
+更细的接口、状态机与校验规则见 [docs/protocol.md](docs/protocol.md)，关键取舍见 [docs/decisions.md](docs/decisions.md)。
 
-```powershell
-$env:MYSQL_PASSWORD=[Environment]::GetEnvironmentVariable('MYSQL_PASSWORD','User')
-mvn -q test
+## 测试
+
+```bash
+mvn test
 ```
 
-关键测试：`AnalysisResultParserTest`、`PromptBuilderTest`、`LeakGuardTest`、`OpenAiCompatibleClientTest`、`AnalysisDaoTest`、`FR_A_01_OnDemandIT`、`FR_A_03_CacheIT`、`FR_A_06_TimeoutIT`、`FR_L_06_TeacherSummaryIT`。
+- 测试需要 MySQL 可用，读取同一份 `config/ojsystem.properties`（或环境变量），并会自动创建 `ojsystem_test` 库（账号需有建库权限）。
+- 沙箱未就绪时，依赖 Docker 的用例按 JUnit `Assumptions` 跳过，不会误报失败。
+- 只跑单个模块：`mvn -pl server test`。
 
-## 阶段完成标准对照
+## 常见问题
 
-| 阶段 | 判定条件 | 验证方式 |
-| --- | --- | --- |
-| S0 | 一条命令完成构建 | `mvn clean install` 输出 BUILD SUCCESS |
-| S0 | 服务端启动后健康检查返回正常 | `curl http://localhost:8080/api/health` 返回 200 且 `status` 为 `UP` |
-| S0 | 测试全部通过 | `mvn test` |
-| S0 | 客户端可启动 | `mvn -pl client javafx:run` 弹出登录页 |
-| S2 | 空库执行脚本可建全表 | `SchemaTest.schemaScriptIsIdempotent`：连续执行两次建表脚本，表数为 11 |
-| S2 | 重复执行脚本不报错 | 同上；`rollbackAndRecreate` 验证回滚后重建 |
-| S2 | DAO 测试全部通过 | `mvn clean test` |
-| S3 | 登录成功返回令牌、角色与班级 | `FR_S_01_LoginIT.s01_1_loginReturnsTokenRoleAndClass` |
-| S3 | 错误密码 401 且不建会话 | `FR_S_01_LoginIT.s01_2_wrongPasswordReturns401BadCredentialsWithoutSession` |
-| S3 | 注销后旧令牌 401 | `FR_S_01_LoginIT.s01_3_logoutInvalidatesToken` |
-| S3 | 服务不可用与凭据错误分层 | `FR_S_12_ServiceUnavailableIT`（503 `SERVICE_UNAVAILABLE`） |
-| S3 | SSE 鉴权与事件流 | `FR_C_02_ConnectionIT` |
-| S3 | 心跳、Last-Event-ID 补发、缺口重同步 | `FR_C_03_HeartbeatIT` |
-| S3 | 全部测试 | `mvn clean test`，当前 57 个用例全部通过（common 11 + server 42 + client 4） |
-| S3 | 客户端未启动服务端提示、断网恢复 | 人工走查（MN），需在实机待办 |
-| S4 | 六类判题结果正确 | `JudgeIT`（沙箱就绪后执行）：通过/答案错误/编译错误/超时/内存超限/运行异常 + 输出超限 |
-| S4 | 恶意代码无法联网、无法拖垮服务 | `JudgeAdversarialIT`（沙箱就绪后执行）与 `docs/sandbox-adversarial-report.md` |
-| S4 | 队列 FIFO、并发上限、重启重放 | `JudgeQueueIT`、`JudgeStateMachineTest` |
-| S4 | 提交入队与结果查询 | `JudgeApiIT`、`SubmissionServiceTest` |
-| S4 | 全部测试 | `mvn clean test` 输出 BUILD SUCCESS（common 11 + server 75 + client 4）；沙箱未就绪时相关用例按 `Assumptions` 跳过 |
-| S5 | 教师端接口与状态机 | `FR_T_01_ProblemCreateIT`、`FR_T_02_DataSourceIT`、`FR_T_06_LimitsIT`、`FR_T_10_PublishIT`：角色/归属、`DRAFT → CHECKED → PUBLISHED`、`reopen`、发布后只读 |
-| S5 | 导入校验 | `FR_T_03_ImportIT`、`TestCaseImportValidatorTest`：命名、配对、编码、空文件、10 MB、50 组与原子失败 |
-| S5 | 生成 / 检查 / 固化 / 发布 | `FR_T_04_CheckerConsistencyIT`、`FR_T_05_ScriptUploadIT`、`FR_T_07_GenerationIT`、`FR_T_08_HealthCheckIT`、`FR_T_09_FreezeIT`、`FR_T_10_PublishIT` |
-| S5 | 提交记录与讲题队列 | `FR_T_13_TeacherSubmissionsIT`、`FR_T_14_TalkQueueIT`：分页 20、隐藏用例、跨教师 403、失败率与 30% 阈值 |
-| S5 | 全部测试 | `mvn -q test` 全绿；当前测试规模见测试日志（按测试源码统计 common 15 + server 157 + client 4）；沙箱未就绪时脚本/沙箱用例按 `Assumptions` 跳过 |
-| S6 | 学生题目列表与详情 | `FR_S_02_ProblemListIT`、`FR_S_03_ProblemDetailIT`、`StudentProblemDaoTest`：筛选、通过率、本人状态、隐藏用例 |
-| S6 | 提交历史 | `FR_S_08_SubmissionHistoryIT`：分页 20、题目筛选、越权 404、`SYSTEM_ERROR` 原样 |
-| S6 | 判题状态推送 | `FR_S_06_StatusEventsIT`、`SubmissionEventDaoTest`：事件顺序、载荷、去重、只投递给本人 |
-| S6 | 客户端 | `mvn -q -pl client -am compile` 通过；3 个纯 Java 单测；人工界面走查待实机执行 |
+**服务端起不来，提示数据库不可用**
+检查 MySQL 是否启动、`config/ojsystem.properties` 中的 `MYSQL_*` 是否填写正确、库名是否为 `ojsystem`。服务端日志会打印具体连接错误。
+
+**客户端提示「无法连接服务端」**
+确认服务端已启动且端口一致；远程访问时用 `-Dojsystem.server.url=http://IP:8080`，并检查防火墙。
+
+**提交后一直排队或报 `SANDBOX_NOT_READY`**
+启动 Docker Desktop（WSL2 后端），执行 `docker pull eclipse-temurin:17-jdk`，再确认 `docker run --rm hello-world` 正常。
+
+**登录演示账号失败**
+`02_init_data.sql` 的账号是 disabled 占位数据，请通过客户端注册新账号。
+
+**端口被占用**
+用 `-Dserver.port=9090` 换端口，客户端同步改服务地址。
+
+**中文乱码**
+PowerShell 执行 `chcp 65001`；数据库确认使用 `utf8mb4`。
+
+## 参与贡献
+
+欢迎提交 Issue 与 Pull Request。改动前建议先读：
+
+- [specs/README.md](specs/README.md)：需求判定条件与验证方式
+- [docs/decisions.md](docs/decisions.md)：技术选型与取舍记录
+- [docs/protocol.md](docs/protocol.md)：接口与事件协议
+
+提交前请确保 `mvn test` 通过，并在 PR 中附上验证命令与结果。
 
 ## License
 
-本项目基于 [MIT License](LICENSE) 开源，Copyright (c) 2026 Fangnan Zhou。
+[MIT License](LICENSE) © 2026 Fangnan Zhou

@@ -55,7 +55,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 
 /**
- * 教师题目五步向导：基本信息 → 数据来源 → 限制 → 脚本与数据 → 确认与发布。
+ * 教师题目五步向导：基本信息 → 版本管理 → 限制 → 脚本与数据 → 确认与发布。
  *
  * <p>仅保留“生成模式”：生成器脚本按（随机种子, 用例编号）产出多组输入，
  * 参考解生成标准输出并体检，体检通过后自动固化，无需单独的一致性检查。</p>
@@ -63,7 +63,7 @@ import javafx.stage.FileChooser;
 public final class ProblemWizardView extends BorderPane {
 
     private static final String[] STEP_TITLES = {
-            "基本信息", "数据来源", "限制", "脚本与数据", "确认与发布"
+            "基本信息", "版本管理", "限制", "脚本与数据", "确认与发布"
     };
     private static final DateTimeFormatter TIME_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
@@ -107,7 +107,6 @@ public final class ProblemWizardView extends BorderPane {
     // ---- 限制
     private final Spinner<Integer> timeSpinner = new Spinner<>(1, 10000, 1000);
     private final Spinner<Integer> memorySpinner = new Spinner<>(16, 1024, 256);
-    private final Spinner<Integer> caseCountSpinner = new Spinner<>(1, 50, 1);
     private final Label limitsMessage = new Label();
     private Long syncedVersionId;
     private String syncedVersionStatus;
@@ -174,7 +173,6 @@ public final class ProblemWizardView extends BorderPane {
 
         timeSpinner.setEditable(true);
         memorySpinner.setEditable(true);
-        caseCountSpinner.setEditable(true);
 
         configuredGenerateTable();
         configuredCheckTable();
@@ -583,7 +581,7 @@ public final class ProblemWizardView extends BorderPane {
     private void renderStep2() {
         VBox box = new VBox(12);
         box.setPadding(new Insets(4, 8, 4, 4));
-        box.getChildren().addAll(sectionTitle("步骤 2 · 数据来源"),
+        box.getChildren().addAll(sectionTitle("步骤 2 · 版本管理"),
                 hint("系统使用生成器脚本生成多组输入，并用参考解生成标准输出。"
                         + "不同用例编号可生成不同规模的数据。"));
 
@@ -942,11 +940,10 @@ public final class ProblemWizardView extends BorderPane {
         syncLimitsIfNeeded();
         int timeLimit = spinnerValue(timeSpinner);
         int memoryLimit = spinnerValue(memorySpinner);
-        int caseCount = Math.max(1, spinnerValue(caseCountSpinner));
+        int caseCount = Math.max(1, version.caseCount());
         long seed = version.randomSeed() != null ? version.randomSeed() : randomSeed();
         boolean changed = timeLimit != version.timeLimitMs()
                 || memoryLimit != version.memoryLimitMb()
-                || caseCount != version.caseCount()
                 || version.caseCount() <= 0;
         return new LimitsPlan(timeLimit, memoryLimit, caseCount, seed, changed);
     }
@@ -993,19 +990,15 @@ public final class ProblemWizardView extends BorderPane {
         grid.add(timeSpinner, 1, row++);
         grid.add(new Label("内存限制（16~1024 MB）"), 0, row);
         grid.add(memorySpinner, 1, row++);
-        grid.add(new Label("用例数（1~50）"), 0, row);
-        grid.add(caseCountSpinner, 1, row++);
         box.getChildren().add(grid);
         timeSpinner.setDisable(!editable);
         memorySpinner.setDisable(!editable);
-        caseCountSpinner.setDisable(!editable);
 
         Button saveLimitsButton = new Button("保存限制");
         saveLimitsButton.setDisable(busy || !editable);
         saveLimitsButton.setOnAction(event -> saveLimits());
         box.getChildren().addAll(saveLimitsButton, limitsMessage);
-        box.getChildren().add(hint("文件模式下用例数量以生成器实际写出的 1.in、2.in……为准；"
-                + "这里的用例数仅用于兼容旧的标准输出模式。随机数由生成器代码自行决定。"));
+        box.getChildren().add(hint("用例数量由生成器实际写出的 1.in、2.in……决定，随机数由生成器代码自行决定。"));
         setStepContent(box);
     }
 
@@ -1019,7 +1012,6 @@ public final class ProblemWizardView extends BorderPane {
         }
         timeSpinner.getValueFactory().setValue(version.timeLimitMs());
         memorySpinner.getValueFactory().setValue(version.memoryLimitMb());
-        caseCountSpinner.getValueFactory().setValue(Math.max(1, version.caseCount()));
         syncedVersionId = version.id();
         syncedVersionStatus = version.status();
     }
@@ -1030,17 +1022,13 @@ public final class ProblemWizardView extends BorderPane {
         }
         int timeLimit = spinnerValue(timeSpinner);
         int memoryLimit = spinnerValue(memorySpinner);
-        int caseCount = spinnerValue(caseCountSpinner);
+        int caseCount = Math.max(1, version.caseCount());
         if (timeLimit < 1 || timeLimit > 10000) {
             showMessage(limitsMessage, "时间限制必须在 1~10000 毫秒之间", true);
             return;
         }
         if (memoryLimit < 16 || memoryLimit > 1024) {
             showMessage(limitsMessage, "内存限制必须在 16~1024 兆字节之间", true);
-            return;
-        }
-        if (caseCount < 1 || caseCount > 50) {
-            showMessage(limitsMessage, "用例数量必须在 1~50 之间", true);
             return;
         }
         long seed = version.randomSeed() != null ? version.randomSeed() : randomSeed();
